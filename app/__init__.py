@@ -1,0 +1,1 @@
+"""SHOKR Security application package."""
