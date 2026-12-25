@@ -6,7 +6,7 @@ SHOKR Security accepts authentication events that an administrator explicitly su
 
 It is a log analyser. It does not scan networks, guess passwords, touch other people's systems or watch devices.
 
-- Live demo: https://shokr-security.onrender.com
+- Live demo: https://ahmedshokr2.pythonanywhere.com
 - API docs (Swagger UI): `/docs`
 
 ## Features
@@ -70,15 +70,38 @@ Four failures in the window do **not** raise an alert; the fifth does. A `login_
 
 The app is a plain ASGI service, so any Python host works.
 
-**Render (free tier)**
+**PythonAnywhere (free, the live demo above)**
+
+Free accounts only run WSGI, so the ASGI app is wrapped with [`a2wsgi`](https://github.com/abersheeran/a2wsgi):
+
+```bash
+git clone https://github.com/ahmedshokr2/shokr-security.git
+pip3 install --user fastapi a2wsgi
+```
+
+Then point the web app's WSGI file (`/var/www/<user>_pythonanywhere_com_wsgi.py`) at the app:
+
+```python
+import sys
+sys.path.insert(0, "/home/<user>/shokr-security")
+from a2wsgi import ASGIMiddleware
+from app.main import app as fastapi_app
+application = ASGIMiddleware(fastapi_app)
+```
+
+Reload the web app and open `https://<user>.pythonanywhere.com`.
+
+**Render**
 
 1. Create a **Web Service** from this repository.
 2. Runtime: **Python 3**. Build command: `pip install -r requirements.txt`.
 3. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
 
-`Procfile` and `render.yaml` carry the same commands. Note that the free instance uses an ephemeral filesystem, so the SQLite file is reset on each deploy or restart. Point `SHOKR_DB` at a mounted disk path if you need events to survive.
+`Procfile` and `render.yaml` carry the same commands. Note that Render now asks for a card even on the free instance type, and the free filesystem is ephemeral, so the SQLite file is reset on each deploy or restart. Point `SHOKR_DB` at a mounted disk path if you need events to survive.
 
 Environment variable: `SHOKR_DB` (optional) — path of the SQLite file, defaults to `shokr_security.db` next to the `app/` folder.
+
+Tables are created at import time, so the app also starts correctly behind WSGI adapters and on hosts that never fire ASGI startup events.
 
 ## Configuration
 
