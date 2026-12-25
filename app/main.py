@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import os
@@ -11,14 +12,37 @@ DB = Path(os.environ.get("SHOKR_DB", Path(__file__).resolve().parent.parent / "s
 app = FastAPI(title="SHOKR Security", version="0.1.0", description="Defensive local security log monitoring")
 THRESHOLD, WINDOW_MINUTES = 5, 10
 
+@contextmanager
 def db():
-    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
+    c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    try:
+        yield c
+        c.commit()
+    finally:
+        c.close()
 
-@app.on_event("startup")
+_ready = False
+
 def init():
+    """Create the tables if they are missing.
+
+    Runs at import time and on the ASGI startup event, so the app also works
+    behind WSGI adapters such as a2wsgi and on hosts that never fire startup.
+    """
+    global _ready
+    if _ready:
+        return
     with db() as c:
         c.execute("CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, username TEXT NOT NULL, source_ip TEXT NOT NULL, event_type TEXT NOT NULL, created_at TEXT NOT NULL)")
         c.execute("CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, source_ip TEXT NOT NULL, reason TEXT NOT NULL, event_count INTEGER NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open')")
+    _ready = True
+
+@app.on_event("startup")
+def _on_startup():
+    init()
+
+init()
 
 class Event(BaseModel):
     username: str = Field(min_length=1, max_length=80)
